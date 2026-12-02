@@ -76,6 +76,22 @@ ok(G.state.heat === 0 && G.throttle() === 1, 'enough radiators cool to zero');
   ok(!w8.document.getElementById('boot'), 'boot screen can be skipped by tests');
 }
 
+// ---- press ripple ----
+{
+  const w9 = boot(null), d9 = w9.document;
+  const press = el => el.dispatchEvent(new w9.Event('pointerdown', { bubbles: true }));
+  const buy9 = d9.querySelectorAll('#list .row button')[0];
+  press(buy9);   // disabled at 0 energy: no ripple
+  ok(d9.querySelectorAll('.ripple-clip').length === 0, 'no ripple on a disabled button');
+  w9.G.state.energy = 100; w9.G.render();
+  press(buy9);
+  ok(d9.querySelectorAll('.ripple-clip').length === 1 && d9.querySelector('.ripple-clip i'), 'pressing a button makes a ripple');
+  press(d9.querySelector('.hud'));
+  ok(d9.querySelectorAll('.ripple-clip').length === 1, 'pressing outside a button makes no ripple');
+  press(d9.getElementById('collect'));
+  ok(d9.querySelectorAll('.ripple-clip').length === 2, 'collect button ripples too');
+}
+
 // ---- thermal clarity ----
 {
   const w6 = boot(null), G6 = w6.G, d6 = w6.document;
@@ -86,13 +102,13 @@ ok(G.state.heat === 0 && G.throttle() === 1, 'enough radiators cool to zero');
   ok(/Buy 1: \+0\.50 heat\/s/.test(prev().textContent) && /still safe/.test(prev().textContent), 'row preview shows heat added and stays safe');
   G6.state.owned.collector = 9; G6.render();   // 9 x 0.5 = 4.5 <= 5 cooling, 10 would be 5: still safe, 11 is not
   d6.querySelectorAll('#modes button')[1].click();   // x10
-  ok(/START overheating/.test(prev().textContent) && /hot|warn/.test(prev().className), 'row preview warns before a purchase crosses into overheating');
+  ok(/would overheat/.test(prev().textContent) && /hot|warn/.test(prev().className), 'row preview warns before a purchase crosses into overheating');
   const before = G6.thermalOutlook();
   G6.state.owned.collector = 19;
   const after = G6.thermalOutlook();
   ok(!after.safe && after.out < 1 && after.settled <= G6.rawRate() && before.safe, 'outlook: too much heat settles at reduced output');
   G6.render();
-  ok(/will settle at \d+% of capacity/.test(d6.getElementById('heatverdict').textContent), 'HUD verdict explains where heat settles');
+  ok(/Settles at \d+% of capacity/.test(d6.getElementById('heatverdict').textContent), 'HUD verdict explains where heat settles');
   ok(d6.getElementById('heatsettle').style.display === 'block', 'settle marker shown when heat will exceed cooling');
   ok(d6.querySelectorAll('#thermbreak .trow').length === G6.BUILDINGS.filter(b => b.heat).length && /Solar Collector/.test(d6.getElementById('thermbreak').textContent), 'heat breakdown lists heat makers');
   ok(/Radiator Fin/.test(d6.getElementById('thermverdict').textContent), 'thermal panel suggests how many radiators');
@@ -100,7 +116,7 @@ ok(G.state.heat === 0 && G.throttle() === 1, 'enough radiators cool to zero');
   const rp = [...d6.querySelectorAll('#list .row .prev')][6];
   ok(/cooling\/s/.test(rp.textContent), 'radiator preview shows cooling added');
   // supply lines panel
-  ok(/No supply lines running/.test(d6.getElementById('supverdict').textContent), 'supply panel explains idle state');
+  ok(/No supply lines yet/.test(d6.getElementById('supverdict').textContent), 'supply panel explains idle state');
   G6.state.owned.driver = 100; G6.render();
   ok(/Stopped/.test(d6.getElementById('supverdict').textContent) && /Cargo Tug/.test(d6.getElementById('supverdict').textContent), 'supply panel says transport is missing');
   G6.state.owned.tug = 1; G6.render();
