@@ -1054,10 +1054,10 @@ const GROUPS = [
   { id:'Logistics', alert:() => feedDemand() > 0 && feedEfficiency() < 1 },
 ];
 const THERMAL_HTML = '<div class="panel tpanel"><h2>How heat works</h2>'
-  + '<div class="note" style="margin:0">Buildings make heat. Radiators remove it. <b>Make more than you cool and you overheat</b>, which slows your output. Capacity only buys time.</div>'
+  + '<div class="note" style="margin:0">Radiators remove heat. <b>Heat above cooling slows your output.</b></div>'
   + '<div class="verdict" id="thermverdict"></div><div id="thermsum"></div><div id="thermbreak"></div></div>';
 const SUPPLY_HTML = '<div class="panel tpanel"><h2>How supply lines work</h2>'
-  + '<div class="note" style="margin:0">Bigger buildings build smaller ones <b>for free</b>. Each unit needs <b>cargo</b> from Tugs and Freighters. Too little cargo slows every line.</div>'
+  + '<div class="note" style="margin:0">Big buildings build small ones <b>for free</b>, using <b>cargo</b> from Tugs.</div>'
   + '<div class="verdict" id="supverdict"></div><div class="sbar"><div id="supbar"></div></div><div class="legend" id="supnums"></div><div id="suplines"></div></div>';
 let tab = 'build';     // which bottom tab is open (not saved)
 let group = 'Energy';  // which building group is open in the Build tab (not saved)
