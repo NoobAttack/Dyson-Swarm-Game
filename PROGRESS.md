@@ -4,7 +4,7 @@
 - M1: Tier 1 core loop. Click to collect, 6 buildings, x1/x10/x100/Max buying, milestone doublers, number formatting, localStorage save, offline progress (8h cap), export/import/reset.
 - M2: Tier 2 heat. Every energy building makes heat. 3 radiator buildings remove heat and add capacity. Heat bar in the HUD. Above capacity, output ramps down smoothly to a 25% floor and never stops. Tuned in `HEAT` and `BUILDINGS`.
 - Stats panel (`STATS`) and 5 achievements with small bonuses (`ACHIEVEMENTS`). Pulled forward from M6.
-- UI pass (Gemini): starfield background, fonts, tier badge, floating click numbers, purchase flash, mobile layout.
+- UI pass: starfield background, fonts, tier badge, floating click numbers, purchase flash, mobile layout.
 - Upgrades: 14 one-time purchases in the `UPGRADES` table. Each row shows a generated line that says exactly what it changes, and building rows show per-unit numbers with upgrades included. Lost on Ascend.
 - M3: Tier 3 logistics, built as supply lines instead of a plain transport cap. Mass Drivers build Swarm Satellites, Asteroid Miners build Mass Drivers, Disassemblers build Miners. This needs transport from Cargo Tugs and Bulk Freighters. With too little transport every line slows by the same share. With none, nothing is built. Supplied units make energy and heat, but do not raise prices or count toward x2 milestones. Tuned by `feed` and `haul` fields in `BUILDINGS`.
 - M4: Ascend. Resets energy, buildings, heat, and upgrades for Dark Matter. Every Dark Matter earned adds +5% output forever. Dark Matter also buys permanent upgrades (`DM_UPGRADES`): less heat made, more cooling, more transport. Tuned in `PRESTIGE`.
