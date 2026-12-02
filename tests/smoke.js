@@ -17,7 +17,7 @@ function boot(saved, errs = [], opts = {}) {
   w.eval(html.match(/<script>([\s\S]*)<\/script>/)[1] + `
   window.G = { get state() { return state; }, set state(v) { state = v; }, tick, buy, render, save, loop, click,
     throttle, totalRate, rawRate, heatGen, heatCool, heatCapacity, haulCapacity, feedDemand, feedEfficiency,
-    thermalOutlook, simulateAway, showAway, buyUpgrade, buyDmUpgrade, ascend, dmGain, dmMult, effectMult, importSave, hardReset,
+    thermalOutlook, simulateAway, showAway, milestoneMult, nextMilestone, costFor, buyUpgrade, buyDmUpgrade, ascend, dmGain, dmMult, effectMult, importSave, hardReset,
     BUILDINGS, UPGRADES, DM_UPGRADES, HEAT, PRESTIGE, SAVE_VERSION };`);
   return w;
 }
@@ -65,6 +65,25 @@ ok(Math.abs(G.throttle() - G.HEAT.minThrottle) < 1e-9 && G.totalRate() > 0, 'ove
 ok(G.state.heat <= G.heatCapacity() * G.HEAT.maxRatio + 1e-6, 'heat is clamped');
 G.state.owned.droplet = 400; G.tick(3600);
 ok(G.state.heat === 0 && G.throttle() === 1, 'enough radiators cool to zero');
+
+// ---- balance: milestones and cost curves ----
+{
+  const w10 = boot(null), G10 = w10.G, mm = G10.milestoneMult, nm = G10.nextMilestone;
+  ok(mm(9) === 1 && mm(10) === 2 && mm(25) === 4 && mm(50) === 8 && mm(100) === 16 && mm(249) === 16 && mm(250) === 32 && mm(500) === 64 && mm(1000) === 128, 'doublings at 10, 25, 50, 100, 250, 500, 1000');
+  ok(mm(1999) === 128 && mm(2000) === 256 && mm(3000) === 512 && mm(5000) === 2048, 'another doubling every 1000 after that');
+  ok(nm(0) === 10 && nm(100) === 250 && nm(1000) === 2000 && nm(1999) === 2000 && nm(2000) === 3000, 'next milestone is always shown');
+  const B = id => G10.BUILDINGS.find(b => b.id === id);
+  const price = (id, owned) => { G10.state.owned[id] = owned; return G10.costFor(B(id), 1); };
+  ok(B('fin').cost === 60 && B('heatpipe').cost === 6000 && B('droplet').cost === 9e5, 'radiators cost 1.5x');
+  ok(B('driver').cost === 26250 && B('miner').cost === 297500 && B('disassembler').cost === 3.5e6, 'supply line buildings cost 1.75x');
+  ok(B('tug').cost === 1e5 && B('freighter').cost === 1e7, 'transport costs 2x');
+  ok(price('fin', 10) / price('fin', 9) > 1.169 && price('fin', 10) / price('fin', 9) < 1.171, 'each radiator costs 17% more than the last');
+  ok(price('tug', 5) / price('tug', 4) > 1.179 && price('tug', 5) / price('tug', 4) < 1.181, 'each tug costs 18% more than the last');
+  ok(Math.abs(price('collector', 6) / price('collector', 5) - 1.15) < 1e-9, 'other buildings keep the 15% rise');
+  G10.state.owned.fin = 0; G10.state.energy = 1e6;
+  const before = G10.state.energy; w10.document.querySelectorAll('#modes button')[2].click(); // x100
+  ok(G10.costFor(B('fin'), 3) > 60 * 3 && G10.costFor(B('fin'), 3) < 60 * 3 * 1.17 * 1.17, 'bulk price follows the radiator curve');
+}
 
 // ---- boot screen ----
 {

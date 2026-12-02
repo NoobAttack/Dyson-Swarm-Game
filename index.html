@@ -550,9 +550,10 @@
 const SAVE_KEY = 'dysonswarm_save';
 const SAVE_VERSION = 3;
 const TIER_LABEL = 'TIER 3 · LOGISTICS';   // header badge, update when a new tier ships
-const GROWTH = 1.15;                    // cost multiplier per owned building
+const GROWTH = 1.15;                    // default cost multiplier per owned building (a building can set its own `growth`)
 const OFFLINE_CAP_SECONDS = 8 * 3600;   // max offline progress
-const MILESTONES = [10, 25, 50, 100, 200, 300, 400]; // each one doubles that building's output (or a radiator's cooling and capacity)
+const MILESTONES = [10, 25, 50, 100, 250, 500, 1000]; // each one doubles that building's output (or a radiator's cooling and capacity)
+const MILESTONE_EVERY = 1000;           // after the last milestone, owning another 1000 doubles it again
 
 // Heat tuning. Heat is a stockpile: it rises by (heat made - cooling) every second.
 // Up to capacity nothing happens. Above capacity, output is throttled on a smooth
@@ -568,6 +569,7 @@ const HEAT = {
 };
 
 // Building fields:
+//   cost: first unit's price      growth: price multiplier per unit owned (default GROWTH)
 //   rate: W/s each          heat: heat/s each (not affected by milestones)
 //   cool: heat/s removed each    cap: heat capacity added each   (radiators)
 //   haul: cargo/s of transport each                              (logistics)
@@ -580,14 +582,14 @@ const BUILDINGS = [
   { id:'collector',    name:'Solar Collector',      desc:'A panel on one rooftop.',          cost:10,      rate:0.5,   heat:0.5 },
   { id:'mirror',       name:'Orbital Mirror',       desc:'Reflects sunlight to the surface.', cost:120,     rate:4,     heat:5 },
   { id:'satellite',    name:'Swarm Satellite',      desc:'The first real swarm unit.',        cost:1400,    rate:32,    heat:45 },
-  { id:'driver',       name:'Mass Driver',          desc:'Launches satellites faster.',       cost:15000,   rate:260,   heat:400,   feed:{ to:'satellite', rate:0.01,   cargo:1 } },
-  { id:'miner',        name:'Asteroid Miner',       desc:'Raw material for more swarm.',      cost:170000,  rate:2100,  heat:3500,  feed:{ to:'driver',    rate:0.002,  cargo:10 } },
-  { id:'disassembler', name:'Mercury Disassembler', desc:'Takes a planet apart for parts.',   cost:2e6,     rate:17000, heat:30000, feed:{ to:'miner',     rate:0.0005, cargo:100 } },
-  { id:'fin',          name:'Radiator Fin',         desc:'Bleeds heat into space.',           cost:40,      rate:0, cool:5,     cap:100 },
-  { id:'heatpipe',     name:'Heat Pipe Array',      desc:'Moves heat to the dark side.',      cost:4000,    rate:0, cool:300,   cap:6000 },
-  { id:'droplet',      name:'Droplet Radiator',     desc:'Sprays molten metal to shed heat.', cost:600000,  rate:0, cool:30000, cap:600000 },
-  { id:'tug',          name:'Cargo Tug',            desc:'Hauls new units down supply lines.', cost:50000,   rate:0, haul:0.1 },
-  { id:'freighter',    name:'Bulk Freighter',       desc:'A tug the size of a city.',          cost:5e6,     rate:0, haul:15 },
+  { id:'driver',       name:'Mass Driver',          desc:'Launches satellites faster.',       cost:26250,   growth:1.16, rate:260,   heat:400,   feed:{ to:'satellite', rate:0.01,   cargo:1 } },
+  { id:'miner',        name:'Asteroid Miner',       desc:'Raw material for more swarm.',      cost:297500,  growth:1.16, rate:2100,  heat:3500,  feed:{ to:'driver',    rate:0.002,  cargo:10 } },
+  { id:'disassembler', name:'Mercury Disassembler', desc:'Takes a planet apart for parts.',   cost:3.5e6,   growth:1.16, rate:17000, heat:30000, feed:{ to:'miner',     rate:0.0005, cargo:100 } },
+  { id:'fin',          name:'Radiator Fin',         desc:'Bleeds heat into space.',           cost:60,      growth:1.17, rate:0, cool:5,     cap:100 },
+  { id:'heatpipe',     name:'Heat Pipe Array',      desc:'Moves heat to the dark side.',      cost:6000,    growth:1.17, rate:0, cool:300,   cap:6000 },
+  { id:'droplet',      name:'Droplet Radiator',     desc:'Sprays molten metal to shed heat.', cost:9e5,      growth:1.17, rate:0, cool:30000, cap:600000 },
+  { id:'tug',          name:'Cargo Tug',            desc:'Hauls new units down supply lines.', cost:100000,   growth:1.18, rate:0, haul:0.1 },
+  { id:'freighter',    name:'Bulk Freighter',       desc:'A tug the size of a city.',          cost:1e7,      growth:1.18, rate:0, haul:15 },
 ];
 
 // Effects are shared by UPGRADES and DM_UPGRADES. Every effect multiplies one thing:
@@ -682,11 +684,14 @@ function fmtTime(sec) {
 function milestoneMult(count) {
   let m = 1;
   for (const t of MILESTONES) if (count >= t) m *= 2;
+  const last = MILESTONES[MILESTONES.length - 1];
+  if (count >= last + MILESTONE_EVERY) m *= Math.pow(2, Math.floor((count - last) / MILESTONE_EVERY));
   return m;
 }
 function nextMilestone(count) {
   for (const t of MILESTONES) if (count < t) return t;
-  return null;
+  const last = MILESTONES[MILESTONES.length - 1];
+  return last + (Math.floor((count - last) / MILESTONE_EVERY) + 1) * MILESTONE_EVERY;
 }
 // Units of a building that are working: bought plus built by supply lines.
 function count(b) { return state.owned[b.id] + (state.made[b.id] || 0); }
@@ -852,14 +857,17 @@ function rawRate() {            // output before heat throttling
 function totalRate() { return rawRate() * throttle(); }
 function clickPower() { return (1 + totalRate() * 0.01) * achMult('click') * effectMult('click'); }
 
+function growthOf(b) { return b.growth || GROWTH; }
 // Cost of buying n more of building b, using the geometric series.
 function costFor(b, n) {
   const owned = state.owned[b.id];
-  return b.cost * Math.pow(GROWTH, owned) * (Math.pow(GROWTH, n) - 1) / (GROWTH - 1);
+  const g = growthOf(b);
+  return b.cost * Math.pow(g, owned) * (Math.pow(g, n) - 1) / (g - 1);
 }
 function maxAffordable(b) {
-  const base = b.cost * Math.pow(GROWTH, state.owned[b.id]);
-  let n = Math.max(0, Math.floor(Math.log(state.energy * (GROWTH - 1) / base + 1) / Math.log(GROWTH)));
+  const g = growthOf(b);
+  const base = b.cost * Math.pow(g, state.owned[b.id]);
+  let n = Math.max(0, Math.floor(Math.log(state.energy * (g - 1) / base + 1) / Math.log(g)));
   while (n > 0 && costFor(b, n) > state.energy) n--; // guard against float error
   return n;
 }
