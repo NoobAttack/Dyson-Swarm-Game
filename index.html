@@ -403,6 +403,14 @@
   .bootskip { margin-top: 14px; font-size: 11px; color: var(--dim); opacity: 0; transition: opacity 0.4s; }
   .bootskip.on { opacity: 0.7; }
   @media (prefers-reduced-motion: reduce) { #boot .stars, .smoke span, .satart *, .satart { animation-duration: 0.01s !important; } }
+  /* Press ripple: a soft wave from where you press, clipped to the button itself. */
+  .ripple-clip { position: fixed; z-index: 300; overflow: hidden; pointer-events: none; }
+  .ripple-clip i { position: absolute; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.22) 45%, rgba(255, 255, 255, 0) 70%);
+    transform: scale(0); opacity: 1; animation: ripple 0.65s cubic-bezier(0.2, 0.7, 0.3, 1) forwards; }
+  .ripple-clip.dark i { background: radial-gradient(circle, rgba(10, 20, 30, 0.38) 0%, rgba(10, 20, 30, 0.18) 45%, rgba(10, 20, 30, 0) 70%); }
+  @keyframes ripple { to { transform: scale(1); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .ripple-clip { display: none; } }
+
   /* Phone layout: compact sticky HUD, short rows, big tap targets. */
   @media (max-width: 520px) {
     main { padding: 10px 10px calc(88px + env(safe-area-inset-bottom)); }
@@ -1046,10 +1054,10 @@ const GROUPS = [
   { id:'Logistics', alert:() => feedDemand() > 0 && feedEfficiency() < 1 },
 ];
 const THERMAL_HTML = '<div class="panel tpanel"><h2>How heat works</h2>'
-  + '<div class="note" style="margin:0">Every energy building makes heat. Radiators remove it. <b>If heat made is more than cooling, you will overheat</b> and output is throttled until it settles. Capacity is only a buffer: it decides how long you have before throttling starts. Cooling is what keeps you safe.</div>'
+  + '<div class="note" style="margin:0">Radiators remove heat. <b>Heat above cooling slows your output.</b></div>'
   + '<div class="verdict" id="thermverdict"></div><div id="thermsum"></div><div id="thermbreak"></div></div>';
 const SUPPLY_HTML = '<div class="panel tpanel"><h2>How supply lines work</h2>'
-  + '<div class="note" style="margin:0">Bigger buildings build smaller ones <b>for free</b> (for example, Mass Drivers build Swarm Satellites). Each free unit has to be hauled, which uses <b>cargo</b>. Cargo Tugs and Bulk Freighters supply the cargo. If you do not have enough, every supply line slows down by the same share. With none, nothing is built.</div>'
+  + '<div class="note" style="margin:0">Big buildings build small ones <b>for free</b>, using <b>cargo</b> from Tugs.</div>'
   + '<div class="verdict" id="supverdict"></div><div class="sbar"><div id="supbar"></div></div><div class="legend" id="supnums"></div><div id="suplines"></div></div>';
 let tab = 'build';     // which bottom tab is open (not saved)
 let group = 'Energy';  // which building group is open in the Build tab (not saved)
@@ -1081,9 +1089,9 @@ function showAway(r) {
     + row('Time counted', fmtAway(r.counted) + (r.capped ? ' (max ' + fmtAway(OFFLINE_CAP_SECONDS) + ')' : ''));
   for (const b of r.built) h += row('Supply lines built', '+' + fmt(b.n) + ' ' + b.name);
   h += row('Heat now', fmt(r.heatAfter) + ' / ' + fmt(r.cap) + ' (' + Math.round(r.heatAfter / r.cap * 100) + '%)');
-  if (r.overheated) h += '<div class="awarn">Your swarm is overheating. Output is throttled to ' + Math.round(r.thrAfter * 100) + '%, so you earned less than you could have. Build radiators to get full output back.</div>';
-  else if (r.rising) h += '<div class="anote">Heat was still rising when you left. Add cooling so you do not overheat while away.</div>';
-  if (r.capped) h += '<div class="anote">Offline progress stops after ' + fmtAway(OFFLINE_CAP_SECONDS) + '. Check back sooner to keep earning.</div>';
+  if (r.overheated) h += '<div class="awarn">Overheating: output is at ' + Math.round(r.thrAfter * 100) + '%, so you earned less. Build radiators.</div>';
+  else if (r.rising) h += '<div class="anote">Heat was still rising when you left. Add cooling.</div>';
+  if (r.capped) h += '<div class="anote">Offline progress stops after ' + fmtAway(OFFLINE_CAP_SECONDS) + '.</div>';
   h += '<button id="awayok">Collect</button>';
   const el = $('away');
   el.innerHTML = '<div class="card">' + h + '</div>';
@@ -1272,15 +1280,15 @@ function coolersNeeded(extra) {   // "about 40 Radiator Fins or 1 Droplet Radiat
     const per = b.cool * milestoneMult(state.owned[b.id]) * achMult('cool') * effectMult('cool');
     parts.push(fmt(unitsNeeded(b, per, extra)) + ' ' + b.name + (unitsNeeded(b, per, extra) === 1 ? '' : 's'));
   }
-  return 'about ' + parts.join(' or ');
+  return parts.length > 1 ? 'about ' + parts[0] + ' or ' + parts[parts.length - 1] : 'about ' + parts[0];
 }
 // One sentence that answers "is my heat OK, and what happens if not?"
 function thermalVerdict(o) {
-  if (o.safe) return { cls:'safe', head:'Safe.', text:' Cooling (' + fmt(o.c) + '/s) covers the heat you make (' + fmt(o.g) + '/s). Cooling is ' + (o.g > 0 ? Math.round(o.margin * 100) + '% of heat made.' : 'all spare.') };
+  if (o.safe) return { cls:'safe', head:'Safe.', text:' Cooling ' + fmt(o.c) + '/s covers heat ' + fmt(o.g) + '/s.' };
   const need = o.g - o.c, cls = o.out >= 0.9 ? 'warn' : 'hot', soon = secondsToCapacity();
   const head = throttle() < 1 ? 'Overheating.' : 'Heat is rising.';
-  return { cls, head, need, text: ' You make ' + fmt(o.g) + ' heat/s but only cool ' + fmt(o.c) + '/s. It will settle at ' + Math.round(o.eq / o.cap * 100) + '% of capacity with output at ' + Math.round(o.out * 100) + '%'
-    + (soon != null ? (soon < 2 ? ' (throttling is about to start)' : ' (throttling starts in about ' + fmtTime(soon) + ')') : '') + '. Add ' + fmt(need) + ' cooling/s to fix it.' };
+  return { cls, head, need, text: ' Heat ' + fmt(o.g) + '/s vs cooling ' + fmt(o.c) + '/s. Settles at ' + Math.round(o.eq / o.cap * 100) + '% of capacity, output ' + Math.round(o.out * 100) + '%'
+    + (soon != null ? (soon < 2 ? ', slowdown starting' : ', slowdown in ' + fmtTime(soon)) : '') + '. Need +' + fmt(need) + ' cooling/s.' };
 }
 // Shown under a building: what buying n of it does to heat and to settled output.
 function rowPreview(b, n) {
@@ -1290,10 +1298,10 @@ function rowPreview(b, n) {
   const lead = 'Buy ' + n + ': ' + (b.cool ? '+' + fmt(aft.c - cur.c) + ' cooling/s, +' + fmt(aft.cap - cur.cap) + ' capacity' : '+' + fmt(aft.g - cur.g) + ' heat/s');
   if (aft.safe && cur.safe) return { text: lead + ' | still safe', cls:'safe' };
   if (aft.safe) return { text: lead + ' | back to safe', cls:'safe' };
-  if (cur.safe) return { text: lead + ' | would START overheating: output settles at ' + Math.round(aft.out * 100) + '% (' + fmt(cur.settled) + ' to ' + fmt(aft.settled) + ' W/s)', cls: aft.settled < cur.settled ? 'hot' : 'warn' };
+  if (cur.safe) return { text: lead + ' | would overheat: output ' + Math.round(aft.out * 100) + '%', cls: aft.settled < cur.settled ? 'hot' : 'warn' };
   const diff = aft.settled / cur.settled - 1;
-  if (Math.abs(diff) < 0.005) return { text: lead + ' | already overheating, settled output stays ' + fmt(cur.settled) + ' W/s', cls:'warn' };
-  return { text: lead + ' | still overheating, settled output ' + fmt(cur.settled) + ' to ' + fmt(aft.settled) + ' W/s', cls: diff < 0 ? 'hot' : 'warn' };
+  if (Math.abs(diff) < 0.005) return { text: lead + ' | still overheating, no change', cls:'warn' };
+  return { text: lead + ' | still overheating, output ' + (diff < 0 ? 'drops ' : 'rises ') + Math.abs(Math.round(diff * 100)) + '%', cls: diff < 0 ? 'hot' : 'warn' };
 }
 
 function render() {
@@ -1374,19 +1382,15 @@ function render() {
   {
     const sv = $('supverdict');
     let cls = 'safe', head, body = '';
-    if (dem === 0) { cls = 'warn'; head = 'No supply lines running.'; body = ' Own a Mass Driver, Asteroid Miner, or Mercury Disassembler to start one.'; }
-    else if (hcap === 0) { cls = 'hot'; head = 'Stopped.'; body = ' You have no transport, so nothing gets built. Buy a Cargo Tug.'; }
+    if (dem === 0) { cls = 'warn'; head = 'No supply lines yet.'; body = ' Buy a Mass Driver to start one.'; }
+    else if (hcap === 0) { cls = 'hot'; head = 'Stopped.'; body = ' No transport. Buy a Cargo Tug.'; }
     else if (eff < 1) {
       cls = 'warn'; head = 'Transport is short.';
-      const parts = [];
-      for (const b of BUILDINGS) if (b.haul) {
-        const per = b.haul * milestoneMult(state.owned[b.id]) * effectMult('haul'), k = unitsNeeded(b, per, dem - hcap);
-        parts.push(fmt(k) + ' ' + b.name + (k === 1 ? '' : 's'));
-      }
-      body = ' Every line runs at ' + Math.round(eff * 100) + '% speed. Add about ' + parts.join(' or ') + ' for full speed.';
-    } else { head = 'Fully supplied.'; body = ' Transport covers every line.'; }
+      const hb = BUILDINGS.find(b => b.haul), k = unitsNeeded(hb, hb.haul * milestoneMult(state.owned[hb.id]) * effectMult('haul'), dem - hcap);
+      body = ' Lines run at ' + Math.round(eff * 100) + '% speed. Add about ' + fmt(k) + ' ' + hb.name + (k === 1 ? '' : 's') + '.';
+    } else { head = 'Fully supplied.'; body = ' All lines run at full speed.'; }
     sv.className = 'verdict ' + cls;
-    setHTML(sv, '<b>' + head + '</b>' + body + (t < 1 && dem > 0 ? ' Overheating is slowing the lines too.' : ''));
+    setHTML(sv, '<b>' + head + '</b>' + body + (t < 1 && dem > 0 ? ' Heat is slowing them.' : ''));
     $('supbar').style.width = (dem > 0 ? eff * 100 : 0) + '%';
     $('supnums').textContent = 'Cargo needed ' + fmt(dem) + '/s | Transport ' + fmt(hcap) + '/s' + (dem > 0 ? ' | ' + Math.round(eff * 100) + '% supplied' : '');
     for (const b of BUILDINGS) {
@@ -1395,8 +1399,8 @@ function render() {
       const live = n * f.rate * eff * t;
       e.el.classList.toggle('off', n < 1);
       e.a.textContent = b.name + ' x' + fmt(Math.floor(n)) + '  \u2192  free ' + to.name + 's';
-      e.b.textContent = n < 1 ? 'Each one would build ' + fmtRate(f.rate) + ' and use ' + fmt(f.rate * f.cargo) + ' cargo/s. You own none.'
-        : 'Building ' + fmtRate(live) + ' (full speed ' + fmtRate(n * f.rate) + ') | uses ' + fmt(live * f.cargo) + ' cargo/s | ' + fmt(Math.floor(state.made[f.to] || 0)) + ' built so far';
+      e.b.textContent = n < 1 ? 'None owned. Each builds ' + fmtRate(f.rate) + '.'
+        : 'Builds ' + fmtRate(live) + ' (max ' + fmtRate(n * f.rate) + ') | ' + fmt(Math.floor(state.made[f.to] || 0)) + ' built';
     }
   }
 
@@ -1480,6 +1484,25 @@ function loop() {
   render();
 }
 
+
+// Press ripple. One listener covers every button, including ones added later.
+// The wave lives in a clip box laid over the button, so it never leaks outside it
+// and survives the button's text being rewritten.
+document.addEventListener('pointerdown', e => {
+  const btn = e.target.closest && e.target.closest('button');
+  if (!btn || btn.disabled) return;
+  const r = btn.getBoundingClientRect();
+  const clip = document.createElement('div');
+  clip.className = 'ripple-clip' + (btn.matches('.row button, .up button, #collect, #ascend, #awayok') ? ' dark' : '');
+  clip.style.cssText = 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px;border-radius:' + getComputedStyle(btn).borderRadius;
+  const size = Math.max(r.width, r.height) * 2.4;
+  const x = (e.clientX || r.left + r.width / 2) - r.left, y = (e.clientY || r.top + r.height / 2) - r.top;
+  const wave = document.createElement('i');
+  wave.style.cssText = 'width:' + size + 'px;height:' + size + 'px;left:' + (x - size / 2) + 'px;top:' + (y - size / 2) + 'px';
+  clip.appendChild(wave);
+  document.body.appendChild(clip);
+  setTimeout(() => clip.remove(), 700);
+}, { passive: true });
 
 // Boot screen. The bar fills over BOOT_MS, then the screen fades out and done() runs.
 // Tapping skips it after a moment. Tests set window.__noBoot to skip it entirely.
