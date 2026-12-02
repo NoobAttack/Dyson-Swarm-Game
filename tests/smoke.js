@@ -69,7 +69,7 @@ ok(G.state.heat === 0 && G.throttle() === 1, 'enough radiators cool to zero');
 // ---- boot screen ----
 {
   const w7 = boot(null, [], { boot: true }), d7 = w7.document;
-  ok(!!d7.getElementById('boot') && !!d7.getElementById('bootfill') && /Dyson Swarm/.test(d7.getElementById('boot').textContent), 'boot screen shows with a loading bar');
+  ok(!!d7.getElementById('boot') && !!d7.getElementById('bootfill') && /Loading/.test(d7.getElementById('boot').textContent), 'boot screen shows with a loading bar');
   const away7 = boot(JSON.stringify({ v: 3, energy: 5, total: 5, run: 5, owned: { collector: 10 }, last: Date.now() - 3600e3 }), [], { boot: true });
   ok(away7.document.getElementById('away').hidden, 'welcome back waits until the boot screen is done');
   const w8 = boot(null);
