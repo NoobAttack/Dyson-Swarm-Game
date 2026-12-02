@@ -7,11 +7,12 @@ const fs = require('fs');
 const path = require('path');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
-function boot(saved, errs = []) {
+function boot(saved, errs = [], opts = {}) {
   const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'http://localhost/', pretendToBeVisual: true });
   const w = dom.window;
   if (saved) w.localStorage.setItem('dysonswarm_save', saved);
   w.confirm = () => true;
+  if (!opts.boot) w.__noBoot = true;
   w.addEventListener('error', e => errs.push(e.message));
   w.eval(html.match(/<script>([\s\S]*)<\/script>/)[1] + `
   window.G = { get state() { return state; }, set state(v) { state = v; }, tick, buy, render, save, loop, click,
@@ -64,6 +65,16 @@ ok(Math.abs(G.throttle() - G.HEAT.minThrottle) < 1e-9 && G.totalRate() > 0, 'ove
 ok(G.state.heat <= G.heatCapacity() * G.HEAT.maxRatio + 1e-6, 'heat is clamped');
 G.state.owned.droplet = 400; G.tick(3600);
 ok(G.state.heat === 0 && G.throttle() === 1, 'enough radiators cool to zero');
+
+// ---- boot screen ----
+{
+  const w7 = boot(null, [], { boot: true }), d7 = w7.document;
+  ok(!!d7.getElementById('boot') && !!d7.getElementById('bootfill') && /Dyson Swarm/.test(d7.getElementById('boot').textContent), 'boot screen shows with a loading bar');
+  const away7 = boot(JSON.stringify({ v: 3, energy: 5, total: 5, run: 5, owned: { collector: 10 }, last: Date.now() - 3600e3 }), [], { boot: true });
+  ok(away7.document.getElementById('away').hidden, 'welcome back waits until the boot screen is done');
+  const w8 = boot(null);
+  ok(!w8.document.getElementById('boot'), 'boot screen can be skipped by tests');
+}
 
 // ---- thermal clarity ----
 {
