@@ -15,6 +15,7 @@
 - Boot screen: a 5 second loading screen on a black space background. A gold satellite silhouette bobs over a faint ghost copy, with warm and violet smoke drifting behind it. Below are the word Loading, a boxed segmented loading bar, rotating status text, and a percentage. Tapping after about a second skips it. The Welcome Back screen waits until it is done. Tuned by `BOOT_MS` and `BOOT_STEPS`. No save change.
 - Press ripple: pressing any enabled button sends a soft wave out from the touch point, clipped to that button. One listener covers every button (white on dark buttons, dark on bright ones). Off when the device asks for reduced motion.
 - Shorter explanations: the heat and supply panels, heat verdicts, buy previews, and Welcome Back warnings were cut down to one or two short sentences.
+- Balance pass 1: radiators cost 1.5x, supply line buildings (Mass Driver, Asteroid Miner, Mercury Disassembler) 1.75x, transport (Cargo Tug, Bulk Freighter) 2x. Each of those groups now has its own price rise per unit owned (`growth` in `BUILDINGS`): 1.17 for radiators, 1.16 for supply line buildings, 1.18 for transport, against 1.15 for everything else. Doublings now come at 10, 25, 50, 100, 250, 500 and 1000 owned, then another every 1000 (`MILESTONES`, `MILESTONE_EVERY`).
 - SAVE_VERSION is 3. v1 and v2 saves migrate.
 - `tests/smoke.js` covers all of the above.
 
@@ -28,13 +29,21 @@
 - Fonts load from Google Fonts, so the file is not fully self-contained. Offline it falls back to system fonts and still works.
 
 ## Needs balancing
-Numbers below come from a simple auto-buy bot, not real play.
-- Supply lines are strong. After 2 hours the bot had about 27,000 free satellites against 111 bought ones. Lower the `feed.rate` values or raise `cargo` if this outruns everything else.
-- Transport was never the limit for the bot (12 tugs and 1 freighter was enough). Raise `cargo` or lower `haul` to make transport a real choice.
-- Dark Matter: the bot could ascend for 4 at 45 minutes, 12 at 1 hour, 56 at 2 hours. `PRESTIGE.base` moves this.
-- Radiators are still cheap. The bot never overheated.
-- With no radiators, throttling starts about 2 minutes into a new game. Raise `HEAT.baseCooling` or `baseCapacity` to delay it.
-- Milestone doublers do not raise a building's heat, but they do double radiator cooling.
+Numbers come from a simple auto-buy bot that taps 4 times a second and never overheats on purpose, not from real play.
+
+Bot results, before and after balance pass 1 (watts per second, and Dark Matter if it ascended then):
+
+| Time | Before | After | Dark Matter before / after |
+|---|---|---|---|
+| 15 min | 42K | 13K | 0 / 0 |
+| 30 min | 19M | 1.6M | 6 / 1 |
+| 1 hour | 156M | 57M | 39 / 21 |
+| 2 hours | 495M | 282M | 114 / 90 |
+
+- The slowdown is biggest around 30 minutes and mostly gone by 2 hours. If that dip feels too harsh, soften the `growth` values.
+- Transport is still not a real limit. One Bulk Freighter (15 cargo/s) covers everything the bot builds. To make it a choice, lower the freighter's `haul` or raise `cargo` in the `feed` fields.
+- The bot never has more than about 110 of anything, so the new doublings at 250 and up are untested.
+- The milestone change is a slowdown for anyone past 100 owned: the old list reached x128 at 400 owned, the new one reaches x32 at 400 and x128 at 1000.
+- Radiators: the bot still never overheated. Real players who buy fast will.
 - Upgrade costs and achievement thresholds are first guesses.
-- The new thermal and supply text has been checked in screenshots at phone size, not in real play.
 - Logistics and Ascend are visible from the start. A later pass could hide them until the player gets close.
