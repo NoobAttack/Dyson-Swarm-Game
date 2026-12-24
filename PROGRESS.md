@@ -16,6 +16,14 @@
 - Press ripple: pressing any enabled button sends a soft wave out from the touch point, clipped to that button. One listener covers every button (white on dark buttons, dark on bright ones). Off when the device asks for reduced motion.
 - Shorter explanations: the heat and supply panels, heat verdicts, buy previews, and Welcome Back warnings were cut down to one or two short sentences.
 - Balance pass 1: radiators cost 1.5x, supply line buildings (Mass Driver, Asteroid Miner, Mercury Disassembler) 1.75x, transport (Cargo Tug, Bulk Freighter) 2x. Each of those groups now has its own price rise per unit owned (`growth` in `BUILDINGS`): 1.17 for radiators, 1.16 for supply line buildings, 1.18 for transport, against 1.15 for everything else. Doublings now come at 10, 25, 50, 100, 250, 500 and 1000 owned, then another every 1000 (`MILESTONES`, `MILESTONE_EVERY`).
+- Quality pass: a 6,000 random-action stress test and a click-through audit at phone, tablet, and desktop sizes found no crashes, bad numbers, or layout overflow. Fixes and additions:
+  - Saves also run when the app is hidden or the page is closed (`visibilitychange`, `pagehide`), because phones often skip the on-close save.
+  - The heat box no longer says "Overheating" twice.
+  - Fix heat button (Cooling tab): buys the most cost-efficient radiators needed to stop overheating (`fixHeat()`).
+  - Swarm view (Build tab): ring dots grow with your buildings, and the sun turns orange or red as heat rises (`SWARM_RINGS`, `renderSwarm()`).
+  - 13 new achievements, 18 in total.
+  - Stasis Dock, a new Dark Matter upgrade that raises the offline limit by x1.5 per level, up to about 60 hours (`offlineCap()`).
+  - Space collects sunlight on desktop, phones vibrate briefly on purchase, and the buy amount is remembered.
 - SAVE_VERSION is 3. v1 and v2 saves migrate.
 - `tests/smoke.js` covers all of the above.
 
