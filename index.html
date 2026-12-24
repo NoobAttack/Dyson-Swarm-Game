@@ -151,8 +151,6 @@
   #heatfill.hot { background: linear-gradient(90deg, #f43f5e, var(--hot)); }
   #heatmark { position: absolute; top: 0; bottom: 0; width: 2px; background: #ffffff; opacity: 0.85; box-shadow: 0 0 6px #fff; }
   #heatflow { font-family: var(--font-mono); font-size: 11.5px; color: var(--dim); margin-top: 6px; }
-  #heatstatus { font-size: 12px; margin-top: 3px; color: var(--ok); font-weight: 500; }
-  #heatstatus.hot { color: var(--hot); }
   .modes { display: flex; gap: 8px; margin: 8px 0 10px; }
   .modes button {
     flex: 1;
@@ -411,6 +409,25 @@
   @keyframes ripple { to { transform: scale(1); opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .ripple-clip { display: none; } }
 
+  /* Swarm view: your buildings as satellites orbiting the star. */
+  .swarmview { margin-top: 14px; text-align: center; }
+  #swarmsvg { width: 150px; height: 150px; overflow: visible; }
+  #swarmsvg .swarmglow { fill: url(#swGlow); }
+  #swarmsvg .swarmsun { fill: #ffb83d; filter: drop-shadow(0 0 10px rgba(255, 170, 43, 0.9)); transition: fill 0.6s; }
+  #swarmsvg .swarmcore { fill: #fff4cf; }
+  #swarmsvg.warm .swarmsun { fill: #ff8a3d; }
+  #swarmsvg.hot .swarmsun { fill: #ff4d5e; filter: drop-shadow(0 0 14px rgba(255, 77, 94, 0.95)); }
+  #swarmsvg.hot .swarmglow { fill: url(#swGlowHot); }
+  #swarmsvg .orbit { transform-origin: 150px 150px; animation: spin var(--dur) linear infinite; }
+  #swarmsvg .orbit circle.track { fill: none; stroke: rgba(255, 210, 120, 0.12); stroke-width: 1; }
+  #swarmsvg .orbit .dot { fill: #ffd98a; filter: drop-shadow(0 0 3px rgba(255, 190, 61, 0.9)); }
+  #swarmsvg .orbit.r2 .dot { fill: #8fd3ff; filter: drop-shadow(0 0 3px rgba(86, 184, 255, 0.9)); }
+  #swarmsvg .orbit.r3 .dot { fill: #c9a8ff; filter: drop-shadow(0 0 3px rgba(183, 155, 255, 0.9)); }
+  #swarmcap { font-family: var(--font-mono); font-size: 11.5px; color: var(--dim); margin-top: 2px; }
+  .fixbtn { width: 100%; margin: 8px 0 4px; padding: 11px; border: 0; border-radius: 10px; background: var(--ok); color: #03221c; font-family: var(--font-display); font-weight: 700; font-size: 14px; cursor: pointer; }
+  .fixbtn:disabled { background: #1a233a; color: #5c6c8f; border: 1px solid #253354; cursor: not-allowed; }
+  @media (prefers-reduced-motion: reduce) { #swarmsvg .orbit { animation: none; } }
+
   /* Phone layout: compact sticky HUD, short rows, big tap targets. */
   @media (max-width: 520px) {
     main { padding: 10px 10px calc(88px + env(safe-area-inset-bottom)); }
@@ -425,7 +442,6 @@
     .heat { margin-top: 8px; padding: 8px 10px; }
     .heatbar { height: 10px; }
     #heatflow, #logitext, .legend { display: none; }
-    #heatstatus { display: none; }
     #heatverdict { font-size: 11.5px; margin-top: 5px; }
     .logi { margin-top: 6px; padding: 7px 10px; }
     .chips { margin-top: 10px; }
@@ -493,7 +509,6 @@
       <div class="heatbar"><div id="heatfill"></div><div id="heatmark"></div><div id="heatsettle"></div></div>
       <div class="legend"><i></i>capacity <i class="d" style="margin-left:10px"></i>where heat will settle</div>
       <div id="heatflow"></div>
-      <div id="heatstatus"></div>
       <div id="heatverdict"></div>
     </div>
     <div class="logi">
@@ -502,6 +517,7 @@
     </div>
   </div>
   <section class="view" data-view="build">
+    <div class="swarmview"><svg id="swarmsvg" viewBox="0 0 300 300" aria-hidden="true"><defs><radialGradient id="swGlow"><stop offset="0" stop-color="#ffaa2b" stop-opacity="0.4"/><stop offset="0.5" stop-color="#ff8a1f" stop-opacity="0.12"/><stop offset="1" stop-color="#ff8a1f" stop-opacity="0"/></radialGradient><radialGradient id="swGlowHot"><stop offset="0" stop-color="#ff4d5e" stop-opacity="0.45"/><stop offset="0.5" stop-color="#ff4d5e" stop-opacity="0.14"/><stop offset="1" stop-color="#ff4d5e" stop-opacity="0"/></radialGradient></defs><circle class="swarmglow" cx="150" cy="150" r="140"/><g id="swarmrings"></g><circle class="swarmsun" cx="150" cy="150" r="26"/><circle class="swarmcore" cx="150" cy="150" r="13"/></svg><div id="swarmcap"></div></div>
     <div class="chips" id="groups"></div>
     <div class="modes" id="modes"></div>
     <div id="list"></div>
@@ -551,7 +567,7 @@ const SAVE_KEY = 'dysonswarm_save';
 const SAVE_VERSION = 3;
 const TIER_LABEL = 'TIER 3 · LOGISTICS';   // header badge, update when a new tier ships
 const GROWTH = 1.15;                    // default cost multiplier per owned building (a building can set its own `growth`)
-const OFFLINE_CAP_SECONDS = 8 * 3600;   // max offline progress
+const OFFLINE_CAP_SECONDS = 8 * 3600;   // base max offline progress (Dark Matter can raise it, see offlineCap())
 const MILESTONES = [10, 25, 50, 100, 250, 500, 1000]; // each one doubles that building's output (or a radiator's cooling and capacity)
 const MILESTONE_EVERY = 1000;           // after the last milestone, owning another 1000 doubles it again
 
@@ -600,7 +616,8 @@ const BUILDINGS = [
 //   { type:'heat', mult:0.8 }                    heat made (below 1 = less heat)
 //   { type:'haul', mult:2 }                      transport capacity
 // The text players see is built from the effect, so it always matches what it does.
-const EFFECT_LABEL = { rate:'energy output', click:'Click power', cool:'Cooling', heat:'Heat made', haul:'Transport capacity' };
+//   { type:'offline', mult:1.5 }                 how long the swarm keeps earning while you are away
+const EFFECT_LABEL = { rate:'energy output', click:'Click power', cool:'Cooling', heat:'Heat made', haul:'Transport capacity', offline:'Offline time' };
 
 // One-time upgrades bought with energy. Lost on Ascend.
 const UPGRADES = [
@@ -632,6 +649,7 @@ const DM_UPGRADES = [
   { id:'sink',   name:'Cold Matter Sink',  desc:'Dark matter that soaks up waste heat.', cost:1, growth:2, max:5, effect:{ type:'heat', mult:0.9 } },
   { id:'void',   name:'Void Radiators',    desc:'Radiate into somewhere else.',          cost:2, growth:2, max:5, effect:{ type:'cool', mult:1.25 } },
   { id:'lanes',  name:'Gravity Lanes',     desc:'Cargo falls where you want it.',        cost:3, growth:2, max:5, effect:{ type:'haul', mult:1.5 } },
+  { id:'dock',   name:'Stasis Dock',       desc:'The swarm keeps working while you are away.', cost:2, growth:2, max:5, effect:{ type:'offline', mult:1.5 } },
 ];
 
 // Achievements. check() returns true when earned. bonus.type is one of:
@@ -643,6 +661,19 @@ const ACHIEVEMENTS = [
   { id:'cool',    name:'Cool Head',       desc:'Own 10 radiators.',                  check:() => ownedCount(b => b.cool > 0) >= 10,  bonus:{ type:'cool',  mult:1.10 } },
   { id:'mega',    name:'Megawatt',        desc:'Generate 1M W in total.',            check:() => state.total >= 1e6,                 bonus:{ type:'prod',  mult:1.05 } },
   { id:'cracker', name:'Planet Cracker',  desc:'Own a Mercury Disassembler.',        check:() => state.owned.disassembler >= 1,      bonus:{ type:'prod',  mult:1.10 } },
+  { id:'first',   name:'First Light',     desc:'Buy your first building.',           check:() => ownedCount() >= 1,                  bonus:{ type:'click', mult:1.10 } },
+  { id:'tapper',  name:'Tap Master',      desc:'Collect sunlight by hand 1,000 times.', check:() => state.clicks >= 1000,            bonus:{ type:'click', mult:1.50 } },
+  { id:'busy',    name:'Busy Sky',        desc:'Own 150 energy buildings.',          check:() => ownedCount(b => b.rate > 0) >= 150, bonus:{ type:'prod',  mult:1.05 } },
+  { id:'giga',    name:'Gigawatt',        desc:'Generate 1B W in total.',            check:() => state.total >= 1e9,                 bonus:{ type:'prod',  mult:1.05 } },
+  { id:'tera',    name:'Terawatt',        desc:'Generate 1T W in total.',            check:() => state.total >= 1e12,                bonus:{ type:'prod',  mult:1.10 } },
+  { id:'peta',    name:'Petawatt',        desc:'Generate 1Qa W in total.',           check:() => state.total >= 1e15,                bonus:{ type:'prod',  mult:1.10 } },
+  { id:'pipes',   name:'Heat Pipes',      desc:'Own a Heat Pipe Array.',             check:() => state.owned.heatpipe >= 1,          bonus:{ type:'cool',  mult:1.05 } },
+  { id:'liquid',  name:'Liquid Cooling',  desc:'Own a Droplet Radiator.',            check:() => state.owned.droplet >= 1,           bonus:{ type:'cool',  mult:1.10 } },
+  { id:'lanes',   name:'Open Lanes',      desc:'Own a Bulk Freighter.',              check:() => state.owned.freighter >= 1,         bonus:{ type:'prod',  mult:1.05 } },
+  { id:'free',    name:'Free Lunch',      desc:'Have supply lines build 1,000 units.', check:() => Object.values(state.made).reduce((a, n) => a + n, 0) >= 1000, bonus:{ type:'prod', mult:1.05 } },
+  { id:'reborn',  name:'Reborn',          desc:'Ascend for the first time.',         check:() => state.ascends >= 1,                 bonus:{ type:'prod',  mult:1.10 } },
+  { id:'dm10',    name:'Dark Collector',  desc:'Earn 10 Dark Matter in total.',      check:() => state.dmTotal >= 10,                bonus:{ type:'prod',  mult:1.05 } },
+  { id:'allup',   name:'Fully Upgraded',  desc:'Buy every upgrade in one run.',      check:() => UPGRADES.every(u => state.upgrades[u.id]), bonus:{ type:'prod', mult:1.10 } },
 ];
 
 // =====================================================================
@@ -722,6 +753,7 @@ function buyUpgrade(u) {
   state.upgrades[u.id] = true;
   return true;
 }
+function offlineCap() { return OFFLINE_CAP_SECONDS * effectMult('offline'); }   // seconds of offline progress allowed
 function dmMult() { return 1 + state.dmTotal * PRESTIGE.bonusPer; }
 function dmGain() { return Math.floor(Math.pow(state.run / PRESTIGE.base, PRESTIGE.power)); }
 function dmCost(d) { return Math.ceil(d.cost * Math.pow(d.growth, state.dmUp[d.id] || 0)); }
@@ -819,6 +851,31 @@ function secondsToCapacity() {
   const net = heatGen() * throttle() - heatCool(), cap = heatCapacity();
   if (net <= 0 || state.heat >= cap) return null;
   return (cap - state.heat) / net;
+}
+// One tap to cure overheating: buys the most cost-efficient radiator you can afford,
+// as many as the shortfall needs, and repeats a few times. Returns what it bought.
+function fixHeat() {
+  const bought = {};
+  let spent = 0;
+  for (let round = 0; round < 8; round++) {
+    const o = thermalOutlook();
+    if (o.safe) break;
+    let best = null;
+    for (const b of BUILDINGS) {
+      if (!b.cool || state.energy < costFor(b, 1)) continue;
+      const per = b.cool * milestoneMult(state.owned[b.id]) * achMult('cool') * effectMult('cool');
+      const eff = per / costFor(b, 1);
+      if (!best || eff > best.eff) best = { b, per, eff };
+    }
+    if (!best) break;
+    const n = Math.min(Math.max(1, Math.ceil((o.g - o.c) / best.per)), maxAffordable(best.b));
+    if (n < 1) break;
+    const c = costFor(best.b, n);
+    state.energy -= c; spent += c;
+    state.owned[best.b.id] += n;
+    bought[best.b.id] = (bought[best.b.id] || 0) + n;
+  }
+  return { bought, spent, safe: thermalOutlook().safe };
 }
 // How many more of building b it takes to cover `need` per second (cooling or cargo).
 function unitsNeeded(b, per, need) { return per > 0 ? Math.max(1, Math.ceil(need / per)) : 0; }
@@ -965,7 +1022,7 @@ function migrate(s) {
 // Runs the time spent away and returns a report for the Welcome Back screen.
 let lastAway = null;
 function simulateAway(secs) {
-  const counted = Math.min(secs, OFFLINE_CAP_SECONDS);
+  const cap = offlineCap(), counted = Math.min(secs, cap);
   const b = { energy: state.energy, heat: state.heat, made: Object.assign({}, state.made), thr: throttle(), raw: rawRate() };
   tick(counted);
   const built = [];
@@ -974,7 +1031,7 @@ function simulateAway(secs) {
     if (n > 0) built.push({ name: bd.name, n });
   }
   const gained = state.energy - b.energy;
-  return { secs, counted, capped: secs > OFFLINE_CAP_SECONDS, gained, perSec: counted > 0 ? gained / counted : 0,
+  return { secs, counted, capped: secs > cap, offCap: cap, gained, perSec: counted > 0 ? gained / counted : 0,
            built, heatBefore: b.heat, heatAfter: state.heat, thrBefore: b.thr, thrAfter: throttle(),
            cap: heatCapacity(), rawNow: rawRate(), overheated: throttle() < 1, rising: heatGen() > heatCool() };
 }
@@ -986,7 +1043,7 @@ function load() {
     state = migrate(JSON.parse(raw));
     state.heat = Math.min(state.heat, heatCapacity() * HEAT.maxRatio);
     checkAchievements(); // quietly credit anything an old save already earned
-    const away = Math.min((Date.now() - state.last) / 1000, OFFLINE_CAP_SECONDS);
+    const away = Math.min((Date.now() - state.last) / 1000, offlineCap());
     const gone = (Date.now() - state.last) / 1000;
     if (away > 5) {
       const rep = simulateAway(gone);
@@ -1063,7 +1120,7 @@ const GROUPS = [
 ];
 const THERMAL_HTML = '<div class="panel tpanel"><h2>How heat works</h2>'
   + '<div class="note" style="margin:0">Radiators remove heat. <b>Heat above cooling slows your output.</b></div>'
-  + '<div class="verdict" id="thermverdict"></div><div id="thermsum"></div><div id="thermbreak"></div></div>';
+  + '<div class="verdict" id="thermverdict"></div><button class="fixbtn" id="fixheat" hidden></button><div id="thermsum"></div><div id="thermbreak"></div></div>';
 const SUPPLY_HTML = '<div class="panel tpanel"><h2>How supply lines work</h2>'
   + '<div class="note" style="margin:0">Big buildings build small ones <b>for free</b>, using <b>cargo</b> from Tugs.</div>'
   + '<div class="verdict" id="supverdict"></div><div class="sbar"><div id="supbar"></div></div><div class="legend" id="supnums"></div><div id="suplines"></div></div>';
@@ -1094,12 +1151,12 @@ function showAway(r) {
   let h = '<h3>Welcome back, Commander</h3><div class="gone">You were away for <b>' + fmtAway(r.secs) + '</b></div>'
     + '<div class="big">+' + fmt(r.gained) + ' W</div><div class="bigsub">collected while you were gone</div>'
     + row('Average income', fmt(r.perSec) + ' W/s')
-    + row('Time counted', fmtAway(r.counted) + (r.capped ? ' (max ' + fmtAway(OFFLINE_CAP_SECONDS) + ')' : ''));
+    + row('Time counted', fmtAway(r.counted) + (r.capped ? ' (max ' + fmtAway(r.offCap) + ')' : ''));
   for (const b of r.built) h += row('Supply lines built', '+' + fmt(b.n) + ' ' + b.name);
   h += row('Heat now', fmt(r.heatAfter) + ' / ' + fmt(r.cap) + ' (' + Math.round(r.heatAfter / r.cap * 100) + '%)');
   if (r.overheated) h += '<div class="awarn">Overheating: output is at ' + Math.round(r.thrAfter * 100) + '%, so you earned less. Build radiators.</div>';
   else if (r.rising) h += '<div class="anote">Heat was still rising when you left. Add cooling.</div>';
-  if (r.capped) h += '<div class="anote">Offline progress stops after ' + fmtAway(OFFLINE_CAP_SECONDS) + '.</div>';
+  if (r.capped) h += '<div class="anote">Offline progress stops after ' + fmtAway(r.offCap) + '. The Stasis Dock upgrade raises this.</div>';
   h += '<button id="awayok">Collect</button>';
   const el = $('away');
   el.innerHTML = '<div class="card">' + h + '</div>';
@@ -1143,12 +1200,50 @@ function spawnFloat(e, text) {
   setTimeout(() => el.remove(), 750);
 }
 
+function collectNow(e) {
+  const gained = clickPower();
+  click();
+  spawnFloat(e, '+' + fmt(gained) + ' W');
+  render();
+}
+
+// Swarm view: ring dots grow with what you own. Rebuilt only when the counts change.
+const SWARM_RINGS = [   // which buildings feed each ring, how many dots at most, radius, spin time
+  { ids:['collector', 'mirror'],        max:14, r:46, dur:24, cls:'r1' },
+  { ids:['satellite', 'driver'],        max:22, r:74, dur:36, cls:'r2' },
+  { ids:['miner', 'disassembler'],      max:30, r:102, dur:50, cls:'r3' },
+];
+let swarmSig = '';
+function renderSwarm() {
+  const dots = SWARM_RINGS.map(g => Math.min(g.max, Math.round(Math.log2(1 + g.ids.reduce((a, id) => a + count(BY_ID[id]), 0)) * 2.4)));
+  const sig = dots.join(',');
+  if (sig !== swarmSig) {
+    swarmSig = sig;
+    let h = '';
+    SWARM_RINGS.forEach((g, i) => {
+      if (!dots[i]) return;
+      h += '<g class="orbit ' + g.cls + '" style="--dur:' + g.dur + 's' + (i % 2 ? ';animation-direction:reverse' : '') + '"><circle class="track" cx="150" cy="150" r="' + g.r + '"/>';
+      for (let k = 0; k < dots[i]; k++) {
+        const a = 2 * Math.PI * k / dots[i];
+        h += '<circle class="dot" cx="' + (150 + g.r * Math.cos(a)).toFixed(1) + '" cy="' + (150 + g.r * Math.sin(a)).toFixed(1) + '" r="3"/>';
+      }
+      h += '</g>';
+    });
+    $('swarmrings').innerHTML = h;
+  }
+  const o = thermalOutlook();
+  $('swarmsvg').setAttribute('class', throttle() < 1 ? 'hot' : o.safe ? '' : 'warm');
+  const units = ownedCount(b => b.rate > 0);
+  $('swarmcap').textContent = units ? fmt(units) + ' energy units in orbit' : 'Buy a building to start your swarm';
+}
+
 function buildUI() {
+  try { const ui = JSON.parse(localStorage.getItem('dysonswarm_ui') || '{}'); if ([1, 10, 100, 'max'].includes(ui.mode)) buyMode = ui.mode; } catch (e) {}
   const modes = $('modes');
   for (const m of [1, 10, 100, 'max']) {
     const btn = document.createElement('button');
     btn.textContent = m === 'max' ? 'Max' : 'x' + m;
-    btn.onclick = () => { buyMode = m; render(); };
+    btn.onclick = () => { buyMode = m; try { localStorage.setItem('dysonswarm_ui', JSON.stringify({ mode: m })); } catch (e) {} render(); };
     btn.dataset.mode = m;
     modes.appendChild(btn);
   }
@@ -1187,6 +1282,7 @@ function buildUI() {
       const before = state.owned[b.id];
       buy(b);
       if (state.owned[b.id] > before) {
+        try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) {}
         row.classList.remove('bought');
         void row.offsetWidth;
         row.classList.add('bought');
@@ -1262,12 +1358,21 @@ function buildUI() {
     render();
   };
   $('heatmark').style.left = (100 / HEAT.maxRatio) + '%'; // marks capacity on the bar
-  $('collect').onclick = (e) => {
-    const gained = clickPower();
-    click();
-    spawnFloat(e, '+' + fmt(gained) + ' W');
+  $('collect').onclick = collectNow;
+  $('fixheat').onclick = () => {
+    const r = fixHeat();
+    const names = Object.keys(r.bought).map(id => fmt(r.bought[id]) + ' ' + BY_ID[id].name + (r.bought[id] === 1 ? '' : 's'));
+    showMsg(!names.length ? 'You cannot afford any cooling yet.'
+      : 'Bought ' + names.join(', ') + ' for ' + fmt(r.spent) + ' W. ' + (r.safe ? 'Heat is safe now.' : 'Still short on cooling, tap again when you have more.'));
     render();
   };
+  document.addEventListener('keydown', e => {   // desktop: Space collects sunlight
+    if (e.code !== 'Space' || e.repeat || !bootDone || !$('away').hidden) return;
+    const t = e.target && e.target.tagName;
+    if (t === 'BUTTON' || t === 'INPUT' || t === 'TEXTAREA') return;
+    e.preventDefault();
+    collectNow(null);
+  });
   $('export').onclick = exportSave;
   $('import').onclick = () => { importSave(); render(); };
   $('reset').onclick = () => { hardReset(); render(); };
@@ -1294,7 +1399,7 @@ function coolersNeeded(extra) {   // "about 40 Radiator Fins or 1 Droplet Radiat
 function thermalVerdict(o) {
   if (o.safe) return { cls:'safe', head:'Safe.', text:' Cooling ' + fmt(o.c) + '/s covers heat ' + fmt(o.g) + '/s.' };
   const need = o.g - o.c, cls = o.out >= 0.9 ? 'warn' : 'hot', soon = secondsToCapacity();
-  const head = throttle() < 1 ? 'Overheating.' : 'Heat is rising.';
+  const head = throttle() < 1 ? 'Overheating, output now ' + Math.round(throttle() * 100) + '%.' : 'Heat is rising.';
   return { cls, head, need, text: ' Heat ' + fmt(o.g) + '/s vs cooling ' + fmt(o.c) + '/s. Settles at ' + Math.round(o.eq / o.cap * 100) + '% of capacity, output ' + Math.round(o.out * 100) + '%'
     + (soon != null ? (soon < 2 ? ', slowdown starting' : ', slowdown in ' + fmtTime(soon)) : '') + '. Need +' + fmt(need) + ' cooling/s.' };
 }
@@ -1328,10 +1433,6 @@ function render() {
   const out = thermalOutlook(), vd = thermalVerdict(out);
   const net = out.g * t - out.c;
   $('heatflow').textContent = 'Making ' + fmt(out.g) + ' | Cooling ' + fmt(out.c) + ' | Net ' + (net >= 0 ? '+' : '-') + fmt(Math.abs(net)) + ' heat/s';
-  const status = $('heatstatus');
-  status.className = t < 1 ? 'hot' : '';
-  status.textContent = t < 1 ? 'Overheating: output throttled to ' + Math.round(t * 100) + '%.'
-    : net > 0 ? 'Heat rising by ' + fmt(net) + '/s.' : state.heat > 0 ? 'Cooling down.' : 'Heat is under control.';
   const verdict = $('heatverdict');
   verdict.className = vd.cls;
   verdict.textContent = vd.head + vd.text;
@@ -1412,8 +1513,14 @@ function render() {
     }
   }
 
+  renderSwarm();
+
   // Thermal panel: the same story as the heat bar, with a breakdown by building.
   {
+    const fx = $('fixheat');
+    fx.hidden = out.safe;
+    fx.textContent = 'Buy cooling to fix heat';
+    fx.disabled = out.safe || !BUILDINGS.some(b => b.cool && state.energy >= costFor(b, 1));
     const tv = $('thermverdict');
     tv.className = 'verdict ' + vd.cls;
     setHTML(tv, '<b>' + vd.head + '</b>' + vd.text + (vd.need ? ' That is ' + coolersNeeded(vd.need) + '.' : ''));
@@ -1483,7 +1590,7 @@ function loop() {
   let dt = Math.min(gap, 1);
   if (gap > 5) {                 // the tab was asleep or the device was suspended: treat it as time away
     const rep = simulateAway(gap);
-    dt = Math.min(gap, OFFLINE_CAP_SECONDS);
+    dt = Math.min(gap, offlineCap());
     if (gap > 60) showAway(rep);
   } else tick(dt);
   state.played += dt;
@@ -1501,7 +1608,7 @@ document.addEventListener('pointerdown', e => {
   if (!btn || btn.disabled) return;
   const r = btn.getBoundingClientRect();
   const clip = document.createElement('div');
-  clip.className = 'ripple-clip' + (btn.matches('.row button, .up button, #collect, #ascend, #awayok') ? ' dark' : '');
+  clip.className = 'ripple-clip' + (btn.matches('.row button, .up button, #collect, #ascend, #awayok, #fixheat') ? ' dark' : '');
   clip.style.cssText = 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px;border-radius:' + getComputedStyle(btn).borderRadius;
   const size = Math.max(r.width, r.height) * 2.4;
   const x = (e.clientX || r.left + r.width / 2) - r.left, y = (e.clientY || r.top + r.height / 2) - r.top;
@@ -1557,6 +1664,8 @@ runBoot(() => showAway(lastAway));
 setInterval(loop, 100);
 setInterval(save, 10000);
 window.addEventListener('beforeunload', save);
+window.addEventListener('pagehide', save);
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 </script>
 </body>
 </html>

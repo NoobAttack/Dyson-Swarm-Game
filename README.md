@@ -16,9 +16,10 @@ An idle game where you start with one solar panel and end up harvesting a star. 
 - **Build:** collect sunlight, then buy bigger and bigger machines. Output doubles at set counts.
 - **Heat:** every machine makes heat. Make more than you cool and your output slows. The game shows what each purchase does before you buy.
 - **Supply lines:** big machines build smaller ones for free, as long as you have enough cargo ships.
-- **Ascend:** reset for Dark Matter, a permanent bonus.
+- **Ascend:** reset for Dark Matter, a permanent bonus. Spend it on upgrades, including longer offline time.
 - **Offline progress:** come back to a summary of what you earned, up to 8 hours.
-- Upgrades, achievements, phone layout, and export or import saves.
+- **Swarm view:** watch your swarm orbit the star. It glows red when you overheat, and one tap buys the cooling to fix it.
+- Upgrades, 18 achievements, phone layout, and export or import saves.
 
 ## Plan
 

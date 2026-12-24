@@ -13,11 +13,12 @@ function boot(saved, errs = [], opts = {}) {
   if (saved) w.localStorage.setItem('dysonswarm_save', saved);
   w.confirm = () => true;
   if (!opts.boot) w.__noBoot = true;
+  if (opts.ui) w.localStorage.setItem('dysonswarm_ui', opts.ui);
   w.addEventListener('error', e => errs.push(e.message));
   w.eval(html.match(/<script>([\s\S]*)<\/script>/)[1] + `
   window.G = { get state() { return state; }, set state(v) { state = v; }, tick, buy, render, save, loop, click,
     throttle, totalRate, rawRate, heatGen, heatCool, heatCapacity, haulCapacity, feedDemand, feedEfficiency,
-    thermalOutlook, simulateAway, showAway, milestoneMult, nextMilestone, costFor, buyUpgrade, buyDmUpgrade, ascend, dmGain, dmMult, effectMult, importSave, hardReset,
+    fixHeat, offlineCap, ACHIEVEMENTS, checkAchievements, thermalOutlook, simulateAway, showAway, milestoneMult, nextMilestone, costFor, buyUpgrade, buyDmUpgrade, ascend, dmGain, dmMult, effectMult, importSave, hardReset,
     BUILDINGS, UPGRADES, DM_UPGRADES, HEAT, PRESTIGE, SAVE_VERSION };`);
   return w;
 }
@@ -83,6 +84,71 @@ ok(G.state.heat === 0 && G.throttle() === 1, 'enough radiators cool to zero');
   G10.state.owned.fin = 0; G10.state.energy = 1e6;
   const before = G10.state.energy; w10.document.querySelectorAll('#modes button')[2].click(); // x100
   ok(G10.costFor(B('fin'), 3) > 60 * 3 && G10.costFor(B('fin'), 3) < 60 * 3 * 1.17 * 1.17, 'bulk price follows the radiator curve');
+}
+
+// ---- fix heat, swarm view, achievements, dock, mobile save, shortcuts ----
+{
+  const w11 = boot(null), G11 = w11.G, d11 = w11.document;
+  G11.state.owned.driver = 20; G11.state.energy = 5e6; G11.render();
+  ok(!G11.thermalOutlook().safe && !d11.getElementById('fixheat').hidden && !d11.getElementById('fixheat').disabled, 'fix heat button shows when overheating');
+  const e0 = G11.state.energy;
+  d11.getElementById('fixheat').click();
+  ok(G11.thermalOutlook().safe && G11.state.energy < e0 && G11.state.energy >= 0 && d11.getElementById('fixheat').hidden, 'fix heat buys enough cooling and hides itself');
+  const e1 = G11.state.energy; const r = G11.fixHeat();
+  ok(r.safe && Object.keys(r.bought).length === 0 && G11.state.energy === e1, 'fix heat does nothing when already safe');
+  G11.state.owned.fin = 0; G11.state.owned.heatpipe = 0; G11.state.owned.droplet = 0; G11.state.owned.driver = 400; G11.state.energy = 70; G11.render();
+  ok(d11.getElementById('fixheat').disabled === false, 'fix heat button enabled when one radiator is affordable');
+  const r2 = G11.fixHeat();
+  ok(!r2.safe && G11.state.energy >= 0 && r2.spent <= 70, 'fix heat never overspends and says when it is still short');
+  G11.state.energy = 1; G11.render();
+  ok(d11.getElementById('fixheat').disabled === true, 'fix heat button disabled when nothing is affordable');
+
+  const w12 = boot(null), G12 = w12.G, d12 = w12.document;
+  const dots = () => d12.querySelectorAll('#swarmrings .dot').length;
+  ok(dots() === 0 && /Buy a building/.test(d12.getElementById('swarmcap').textContent), 'swarm view starts empty');
+  G12.state.owned.collector = 30; G12.state.owned.satellite = 20; G12.render();
+  const d1 = dots();
+  G12.state.owned.collector = 300; G12.state.owned.miner = 40; G12.render();
+  ok(d1 > 0 && dots() > d1 && /energy units in orbit/.test(d12.getElementById('swarmcap').textContent), 'swarm view grows with your buildings');
+  ok(dots() <= 14 + 22 + 30, 'swarm view dot count is capped');
+  G12.state.owned.disassembler = 60; G12.tick(600); G12.render();
+  ok(d12.getElementById('swarmsvg').getAttribute('class') === 'hot', 'swarm sun turns red when overheating');
+
+  ok(G12.ACHIEVEMENTS.length === 18 && new Set(G12.ACHIEVEMENTS.map(a => a.id)).size === 18, '18 unique achievements');
+  const w13 = boot(null), G13 = w13.G;
+  ok(G13.checkAchievements().length === 0, 'no achievements on a fresh game');
+  G13.state.owned.collector = 1; G13.state.total = 2e9; G13.state.owned.heatpipe = 1; G13.state.ascends = 1;
+  const got = G13.checkAchievements();
+  ok(['First Light', 'Gigawatt', 'Heat Pipes', 'Reborn'].every(n => got.includes(n)) && !got.includes('Terawatt'), 'new achievements unlock at their goals');
+  ok(G13.ACHIEVEMENTS.every(a => a.bonus && a.bonus.mult > 1 && ['prod', 'click', 'cool'].includes(a.bonus.type)), 'every achievement has a valid bonus');
+
+  const w14 = boot(null), G14 = w14.G;
+  ok(G14.offlineCap() === 8 * 3600, 'offline cap is 8h by default');
+  G14.state.dmUp.dock = 2;
+  ok(Math.abs(G14.offlineCap() - 8 * 3600 * 2.25) < 1e-6, 'Stasis Dock raises the offline cap');
+  G14.state.owned.collector = 10;
+  const rep = G14.simulateAway(100 * 3600);
+  ok(rep.counted === 18 * 3600 && rep.capped, 'offline progress honors the raised cap');
+  G14.showAway(rep);
+  ok(/Offline progress stops after 18h/.test(w14.document.getElementById('away').textContent), 'welcome back shows the raised cap');
+
+  const w15 = boot(null), G15 = w15.G, d15 = w15.document;
+  Object.defineProperty(d15, 'hidden', { get: () => true, configurable: true });
+  G15.state.owned.collector = 77;
+  d15.dispatchEvent(new w15.Event('visibilitychange'));
+  ok(JSON.parse(w15.localStorage.getItem('dysonswarm_save')).owned.collector === 77, 'game saves when the app is hidden');
+
+  const w16 = boot(null), G16 = w16.G, d16 = w16.document;
+  const c0 = G16.state.clicks;
+  d16.dispatchEvent(new w16.KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
+  ok(G16.state.clicks === c0 + 1, 'Space collects sunlight');
+  d16.getElementById('away').hidden = false;
+  d16.dispatchEvent(new w16.KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
+  ok(G16.state.clicks === c0 + 1, 'Space is ignored while a popup is open');
+
+  const w17 = boot(null); w17.document.querySelectorAll('#modes button')[2].click();
+  const w18 = boot(null, [], { ui: w17.localStorage.getItem('dysonswarm_ui') });
+  ok(w18.document.querySelector('#modes button.on').dataset.mode === '100', 'buy amount is remembered');
 }
 
 // ---- boot screen ----
